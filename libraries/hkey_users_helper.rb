@@ -79,10 +79,15 @@ class HkeyUsersHelper < Inspec.resource(1)
         $isDomainController = ((Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop).ProductType -eq 2)
       } catch { $isDomainController = $false }
 
-      try {
-        $lu = @(Get-LocalUser -ErrorAction Stop)
-        if ($lu.Count -gt 0 -and $lu[0].SID) { $machineSid_ = $lu[0].SID.AccountDomainSid.Value + '-' }
-      } catch { $machineSid_ = $null }
+      # A domain controller has no local SAM: Get-LocalUser can resolve to the
+      # domain SID there, which would misclassify every domain account as local and
+      # drop it from the audit. Only derive the machine SID on non-DC systems.
+      if (-not $isDomainController) {
+        try {
+          $lu = @(Get-LocalUser -ErrorAction Stop)
+          if ($lu.Count -gt 0 -and $lu[0].SID) { $machineSid_ = $lu[0].SID.AccountDomainSid.Value + '-' }
+        } catch { $machineSid_ = $null }
+      }
 
       # Local-account filtering is requested (the default) but the machine SID could
       # not be resolved on a system that has a local SAM (i.e. not a domain
